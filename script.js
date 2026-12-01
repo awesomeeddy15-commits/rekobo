@@ -1,73 +1,158 @@
-// --- Modal Open & Close Logic ---
+// --- Setup Variables ---
 const modal = document.getElementById('pickup-modal');
 const closeBtn = document.querySelector('.close-btn');
 const openModalBtns = document.querySelectorAll('.open-modal');
+const pickupForm = document.getElementById('pickup-form');
+const contactForm = document.getElementById('contact-booking-form');
 
+// 1. Save original form HTML for resetting later
+const originalFormHTML = pickupForm ? pickupForm.innerHTML : '';
+
+// 2. Clean reset function
+function closeModalAndReset() {
+    if (modal) modal.style.display = 'none';
+    if (pickupForm) pickupForm.innerHTML = originalFormHTML;
+}
+
+// --- Modal Open & Close Logic ---
 if (openModalBtns) {
     openModalBtns.forEach(btn => {
         btn.addEventListener('click', (e) => {
             e.preventDefault(); 
-            modal.style.display = 'flex';
+            if (modal) modal.style.display = 'flex';
         });
     });
 }
 
 if (closeBtn) {
-    closeBtn.addEventListener('click', () => {
-        modal.style.display = 'none';
-    });
+    closeBtn.addEventListener('click', closeModalAndReset);
 }
 
 window.addEventListener('click', (event) => {
     if (event.target === modal) {
-        modal.style.display = 'none';
+        closeModalAndReset();
     }
 });
 
-// --- Centralized WhatsApp Number ---
-const rekoboWhatsAppNumber = "2347053467683"; 
-
-// --- Modal Form Submission (All Pages) ---
-const pickupForm = document.getElementById('pickup-form');
+// --- Modal Form Submission (Schedule a Pickup) ---
 if (pickupForm) {
-    pickupForm.addEventListener('submit', function(event) {
+    pickupForm.addEventListener('submit', async function(event) {
         event.preventDefault(); 
+        event.submitter.disabled = true;
 
-        const name = document.getElementById('name').value;
-        const whatsapp = document.getElementById('whatsapp').value;
-        const address = document.getElementById('address').value;
-        const wasteTypeDropdown = document.getElementById('waste-type');
-        const wasteType = wasteTypeDropdown.options[wasteTypeDropdown.selectedIndex].text;
-        const notes = document.getElementById('notes').value;
+        const formData = new FormData(pickupForm);
 
-        const message = `Hello Rekobo! I'd like to schedule a waste pickup.%0A%0A*Name:* ${name}%0A*My Number:* ${whatsapp}%0A*Address:* ${address}%0A*Waste Type:* ${wasteType}%0A*Notes:* ${notes || 'None'}`;
-        
-        // Using the reliable api.whatsapp.com link format
-        const whatsappURL = `https://api.whatsapp.com/send?phone=${rekoboWhatsAppNumber}&text=${message}`;
-        window.open(whatsappURL, '_blank');
-        
-        modal.style.display = 'none';
-        pickupForm.reset();
+        try {
+            const response = await fetch('http://localhost:3000/api/submit-pickup', {
+                method: 'POST',
+                body: formData
+            });
+            
+            const result = await response.json();
+
+            if (result.success) {
+                // Swap inputs for the green success screen
+                pickupForm.innerHTML = `
+                    <div style="text-align: center; padding: 30px 10px;">
+                        <h2 style="color: #1A4D2E; font-size: 28px; font-weight: bold; margin-bottom: 15px;">Enquiry Received Successfully!</h2>
+                        <p style="color: #4B5563; font-size: 16px; margin-bottom: 20px;">Your Reference Number is:</p>
+                        <div style="background-color: #E8F5E9; color: #1A4D2E; font-size: 24px; font-weight: bold; padding: 15px; border-radius: 8px; margin-bottom: 20px; border: 1px dashed #1A4D2E;">
+                            ${result["Reference Number"]}
+                        </div>
+                        <p style="color: #4B5563; font-size: 15px;">Our corporate team has been notified and will contact you shortly on WhatsApp to discuss your collection schedule.</p>
+                    </div>
+                `;
+            } else {
+                alert('Something went wrong. Please try again.');
+            }
+        } catch (error) {
+            console.error('Submission error:', error);
+            alert('Error connecting to the server. Make sure Next.js is running.');
+        }
     });
 }
 
 // --- Contact Page Dedicated Form Submission ---
-const contactForm = document.getElementById('contact-booking-form');
+// --- Contact Page Dedicated Form Submission ---
 if (contactForm) {
-    contactForm.addEventListener('submit', function(event) {
-        event.preventDefault(); // Prevents the page from refreshing and jumping to the top
+    contactForm.addEventListener('submit', async function(event) {
+        event.preventDefault();
+        if (event.submitter) event.submitter.disabled = true;
 
-        const name = document.getElementById('contact-name').value;
-        const phone = document.getElementById('contact-phone').value;
-        const address = document.getElementById('contact-address').value;
-        const serviceDropdown = document.getElementById('contact-service');
-        const service = serviceDropdown.options[serviceDropdown.selectedIndex].text;
+        const formData = new FormData(contactForm);
 
-        const message = `Hello Rekobo! I'd like to book a service.%0A%0A*Name:* ${name}%0A*Number:* ${phone}%0A*Address:* ${address}%0A*Service Needed:* ${service}`;
+        try {
+            const response = await fetch('http://localhost:3000/api/submit-pickup', {
+                method: 'POST',
+                body: formData
+            });
+            
+            const result = await response.json();
 
-        const whatsappURL = `https://api.whatsapp.com/send?phone=${rekoboWhatsAppNumber}&text=${message}`;
-        window.open(whatsappURL, '_blank');
-        
-        contactForm.reset();
+            if (result.success) {
+                contactForm.innerHTML = `
+                    <div style="text-align: center; padding: 30px 10px;">
+                        <h2 style="color: #1A4D2E; font-size: 26px; font-weight: bold; margin-bottom: 15px;">Request Received Successfully!</h2>
+                        <p style="color: #4B5563; font-size: 16px; margin-bottom: 20px;">Your Reference Number is:</p>
+                        <div style="background-color: #E8F5E9; color: #1A4D2E; font-size: 24px; font-weight: bold; padding: 15px; border-radius: 8px; margin-bottom: 20px; border: 1px dashed #1A4D2E;">
+                            ${result["Reference Number"]}
+                        </div>
+                        <p style="color: #4B5563; font-size: 15px;">Our team has been notified and will contact you shortly on WhatsApp.</p>
+                        <button type="button" onclick="location.reload()" style="margin-top: 15px; background-color: #1A4D2E; color: white; padding: 10px 20px; border-radius: 8px; border: none; cursor: pointer;">Submit Another</button>
+                    </div>
+                `;
+            } else {
+                alert(`Something went wrong: ${result.error || 'Please try again.'}`);
+                if (event.submitter) event.submitter.disabled = false;
+            }
+        } catch (error) {
+            console.error('Submission error:', error);
+            alert('Error connecting to the server. Make sure Next.js is running.');
+            if (event.submitter) event.submitter.disabled = false;
+        }
+    });
+}
+
+// --- Partnership Page Dedicated Form Submission ---
+const partnershipForm = document.getElementById('partnership-form');
+if (partnershipForm) {
+    // 1. Save original form HTML for resetting later
+    const originalPartnershipHTML = partnershipForm.innerHTML;
+
+    partnershipForm.addEventListener('submit', async function(event) {
+        event.preventDefault(); 
+        event.submitter.disabled = true;
+
+        const formData = new FormData(partnershipForm);
+
+        try {
+            // 2. Point this specifically to the new partnership API route
+            const response = await fetch('http://localhost:3000/api/submit-partnership', {
+                method: 'POST',
+                body: formData
+            });
+            
+            const result = await response.json();
+
+            if (result.success) {
+                // 3. Swap inputs for the green success screen using the REAL database tracking code
+                partnershipForm.innerHTML = `
+                    <div style="text-align: center; padding: 30px 10px;">
+                        <h2 style="color: #1A4D2E; font-size: 28px; font-weight: bold; margin-bottom: 15px;">Enquiry Received Successfully!</h2>
+                        <p style="color: #4B5563; font-size: 16px; margin-bottom: 20px;">Your Reference Number is:</p>
+                        <div style="background-color: #E8F5E9; color: #1A4D2E; font-size: 24px; font-weight: bold; padding: 15px; border-radius: 8px; margin-bottom: 20px; border: 1px dashed #1A4D2E;">
+                            ${result["Reference Number"]}
+                        </div>
+                        <p style="color: #4B5563; font-size: 15px;">Our corporate team has been notified and will contact you shortly.</p>
+                        <button onclick="location.reload()" style="margin-top: 15px; background-color: #1A4D2E; color: white; padding: 10px 20px; border-radius: 8px; border: none; cursor: pointer;">Submit Another</button>
+                    </div>
+                `;
+            } else {
+                alert('Something went wrong. Please try again.');
+            }
+        } catch (error) {
+            console.error('Submission error:', error);
+            alert('Error connecting to the server. Make sure Next.js is running.');
+        }
     });
 }
