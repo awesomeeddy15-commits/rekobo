@@ -2,12 +2,14 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { createClient } from '@supabase/supabase-js';
+import { createBrowserClient } from '@supabase/ssr';
 
-// Initialize the Supabase connection
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
-const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
-const supabase = createClient(supabaseUrl, supabaseAnonKey);
+const supabaseKey =
+  process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
+  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
+
+const supabase = createBrowserClient(supabaseUrl, supabaseKey);
 
 export default function LoginPage() {
   const router = useRouter();
@@ -30,7 +32,6 @@ export default function LoginPage() {
       setError(error.message);
       setLoading(false);
     } else {
-      // If successful, push them back to the main dashboard
       router.push('/admin');
       router.refresh();
     }
