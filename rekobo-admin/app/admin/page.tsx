@@ -10,11 +10,11 @@ const getAdminClient = () => createClient(supabaseUrl, serviceRoleKey);
 // 4. MAIN DASHBOARD COMPONENT
 export default async function AdminDashboard() {
   noStore();
-  // Fetch live pickups
+  // Fetch live pickups ordered by Reference ID descending
   const { data: pickups } = await getAdminClient()
     .from('pickups')
     .select('*')
-    .order('scheduled_date', { ascending: false });
+    .order('reference_number', { ascending: false });
 
   // Calculate live metrics
   const safePickups = pickups || [];
