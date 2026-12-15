@@ -1,15 +1,53 @@
 import { addManualDispatch, markAsCompleted, deletePickup } from '../actions';
 import { createClient } from '@supabase/supabase-js';
-import { revalidatePath, unstable_noStore as noStore } from 'next/cache';
+import { createServerClient } from '@supabase/ssr';
+import { cookies } from 'next/headers';
+import { redirect } from 'next/navigation';
+import { unstable_noStore as noStore } from 'next/cache';
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
+const supabaseKey =
+  process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
+  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
 const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY!;
 
 const getAdminClient = () => createClient(supabaseUrl, serviceRoleKey);
 
-// 4. MAIN DASHBOARD COMPONENT
+async function getAuthenticatedUser() {
+  const cookieStore = await cookies();
+
+  const supabase = createServerClient(supabaseUrl, supabaseKey, {
+    cookies: {
+      getAll() {
+        return cookieStore.getAll();
+      },
+      setAll(cookiesToSet) {
+        try {
+          cookiesToSet.forEach(({ name, value, options }) =>
+            cookieStore.set(name, value, options)
+          );
+        } catch {
+          // Safe to ignore in Server Components when called from middleware/proxy
+        }
+      },
+    },
+  });
+
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  return user;
+}
+
 export default async function AdminDashboard() {
   noStore();
+
+  const user = await getAuthenticatedUser();
+  if (!user) {
+    redirect('/login');
+  }
+
   // Fetch live pickups ordered by Reference ID descending
   const { data: pickups } = await getAdminClient()
     .from('pickups')
@@ -27,7 +65,7 @@ export default async function AdminDashboard() {
   const { data: metrics } = await getAdminClient()
     .from('dashboard_metrics')
     .select('*')
-    .single(); // .single() gets the one row we just created
+    .single();
 
   // Map the real data to the cards (fallback to 0 if empty)
   const kpiData = [
@@ -68,35 +106,35 @@ export default async function AdminDashboard() {
 
         {/* --- ADD PICKUP FORM --- */}
         <div className="bg-white p-6 rounded-lg border border-gray-200 shadow-sm mb-8">
-        <h2 className="text-xl font-bold text-[#1A4D2E] mb-4">Dispatch New Route</h2>
-        <form action={addManualDispatch} className="flex gap-4 items-end">
-          
-          <div className="flex-1">
-            <label className="text-sm font-medium text-gray-600 mb-1 block">Customer / Organization Name</label>
-            <input 
-              type="text" 
-              name="customer_name" 
-              placeholder="e.g. Phone Order - Mr. Bassey" 
-              className="w-full border border-gray-300 p-2 rounded-md focus:outline-none focus:border-[#1A4D2E]" 
-              required 
-            />
-          </div>
+          <h2 className="text-xl font-bold text-[#1A4D2E] mb-4">Dispatch New Route</h2>
+          <form action={addManualDispatch} className="flex gap-4 items-end">
+            
+            <div className="flex-1">
+              <label className="text-sm font-medium text-gray-600 mb-1 block">Customer / Organization Name</label>
+              <input 
+                type="text" 
+                name="customer_name" 
+                placeholder="e.g. Phone Order - Mr. Bassey" 
+                className="w-full border border-gray-300 p-2 rounded-md focus:outline-none focus:border-[#1A4D2E]" 
+                required 
+              />
+            </div>
 
-          <div className="flex-1">
-            <label className="text-sm font-medium text-gray-600 mb-1 block">Scheduled Date</label>
-            <input 
-              type="date" 
-              name="scheduled_date" 
-              className="w-full border border-gray-300 p-2 rounded-md focus:outline-none focus:border-[#1A4D2E]" 
-              required 
-            />
-          </div>
+            <div className="flex-1">
+              <label className="text-sm font-medium text-gray-600 mb-1 block">Scheduled Date</label>
+              <input 
+                type="date" 
+                name="scheduled_date" 
+                className="w-full border border-gray-300 p-2 rounded-md focus:outline-none focus:border-[#1A4D2E]" 
+                required 
+              />
+            </div>
 
-          <button type="submit" className="bg-[#1A4D2E] text-white px-6 py-2 rounded-md font-semibold hover:bg-[#133821] transition-colors">
-            Add Pickup
-          </button>
-        </form>
-      </div>
+            <button type="submit" className="bg-[#1A4D2E] text-white px-6 py-2 rounded-md font-semibold hover:bg-[#133821] transition-colors">
+              Add Pickup
+            </button>
+          </form>
+        </div>
 
         {/* --- ACTIVE PICKUPS TABLE --- */}
         <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
@@ -109,77 +147,73 @@ export default async function AdminDashboard() {
           
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm text-gray-500">
-              {/* 1. Update Table Headers */}
-                <thead className="bg-gray-50 border-b border-gray-200">
-                  <tr>
-                    <th className="text-left py-3 px-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">Reference ID</th>
-                    <th className="text-left py-3 px-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">Customer / Org</th>
-                    <th className="text-left py-3 px-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">Type</th>
-                    <th className="text-left py-3 px-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">Scheduled Date</th>
-                    <th className="text-left py-3 px-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">Status</th>
-                    <th className="text-right py-3 px-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">Actions</th>
-                  </tr>
-                </thead>
+              <thead className="bg-gray-50 border-b border-gray-200">
+                <tr>
+                  <th className="text-left py-3 px-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">Reference ID</th>
+                  <th className="text-left py-3 px-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">Customer / Org</th>
+                  <th className="text-left py-3 px-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">Type</th>
+                  <th className="text-left py-3 px-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">Scheduled Date</th>
+                  <th className="text-left py-3 px-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">Status</th>
+                  <th className="text-right py-3 px-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">Actions</th>
+                </tr>
+              </thead>
 
-                {/* 2. Update Table Body Row */}
-                <tbody className="divide-y divide-gray-200">
-                  {safePickups.map((pickup: any) => (
-                    <tr key={pickup.id} className="hover:bg-gray-50">
-                      <td className="py-3 px-4 text-sm font-bold text-gray-900">{pickup.reference_number || 'N/A'}</td>
-                      <td className="py-3 px-4 text-sm text-gray-700">
-                        <div className="font-medium">{pickup.customer_name || 'N/A'}</div>
-                        {pickup.organization_name && (
-                          <div className="text-xs text-gray-500">{pickup.organization_name}</div>
-                        )}
-                      </td>
-                      <td className="py-3 px-4 text-sm">
-                        <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${
-                          pickup.client_type === 'Partnership' 
-                            ? 'bg-purple-100 text-purple-800' 
-                            : pickup.client_type === 'Offline Booking'
-                            ? 'bg-blue-100 text-blue-800'
-                            : 'bg-green-100 text-green-800'
-                        }`}>
-                          {pickup.client_type || 'Individual'}
-                        </span>
-                      </td>
-                      <td className="py-3 px-4 text-sm text-gray-600">{pickup.scheduled_date || 'Pending'}</td>
-                      
-                      {/* 1. Dynamic Status Badge */}
-                      <td className="py-3 px-4 text-sm">
-                        <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold uppercase ${
-                          pickup.status?.toLowerCase() === 'completed'
-                            ? 'bg-green-100 text-green-800'
-                            : 'bg-yellow-100 text-yellow-800'
-                        }`}>
-                          {pickup.status || 'Pending'}
-                        </span>
-                      </td>
-                      
-                      {/* 2. Conditional Action Buttons */}
-                      <td className="py-3 px-4 text-sm text-right">
-                        <div className="flex justify-end space-x-2">
-                          {pickup.status?.toLowerCase() !== 'completed' ? (
-                            <form action={markAsCompleted}>
-                              <input type="hidden" name="id" value={pickup.id} />
-                              <button type="submit" className="text-emerald-700 hover:text-emerald-900 border border-emerald-300 rounded px-2.5 py-1 text-xs font-medium bg-white cursor-pointer">
-                                Complete
-                              </button>
-                            </form>
-                          ) : (
-                            <span className="text-gray-400 text-xs font-medium px-2 py-1">Done</span>
-                          )}
-                          <form action={deletePickup}>
+              <tbody className="divide-y divide-gray-200">
+                {safePickups.map((pickup: any) => (
+                  <tr key={pickup.id} className="hover:bg-gray-50">
+                    <td className="py-3 px-4 text-sm font-bold text-gray-900">{pickup.reference_number || 'N/A'}</td>
+                    <td className="py-3 px-4 text-sm text-gray-700">
+                      <div className="font-medium">{pickup.customer_name || 'N/A'}</div>
+                      {pickup.organization_name && (
+                        <div className="text-xs text-gray-500">{pickup.organization_name}</div>
+                      )}
+                    </td>
+                    <td className="py-3 px-4 text-sm">
+                      <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${
+                        pickup.client_type === 'Partnership' 
+                          ? 'bg-purple-100 text-purple-800' 
+                          : pickup.client_type === 'Offline Booking'
+                          ? 'bg-blue-100 text-blue-800'
+                          : 'bg-green-100 text-green-800'
+                      }`}>
+                        {pickup.client_type || 'Individual'}
+                      </span>
+                    </td>
+                    <td className="py-3 px-4 text-sm text-gray-600">{pickup.scheduled_date || 'Pending'}</td>
+                    
+                    <td className="py-3 px-4 text-sm">
+                      <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold uppercase ${
+                        pickup.status?.toLowerCase() === 'completed'
+                          ? 'bg-green-100 text-green-800'
+                          : 'bg-yellow-100 text-yellow-800'
+                      }`}>
+                        {pickup.status || 'Pending'}
+                      </span>
+                    </td>
+                    
+                    <td className="py-3 px-4 text-sm text-right">
+                      <div className="flex justify-end space-x-2">
+                        {pickup.status?.toLowerCase() !== 'completed' ? (
+                          <form action={markAsCompleted}>
                             <input type="hidden" name="id" value={pickup.id} />
-                            <button type="submit" className="text-red-600 hover:text-red-800 border border-red-200 rounded px-2.5 py-1 text-xs font-medium bg-white cursor-pointer">
-                              Delete
+                            <button type="submit" className="text-emerald-700 hover:text-emerald-900 border border-emerald-300 rounded px-2.5 py-1 text-xs font-medium bg-white cursor-pointer">
+                              Complete
                             </button>
                           </form>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
+                        ) : (
+                          <span className="text-gray-400 text-xs font-medium px-2 py-1">Done</span>
+                        )}
+                        <form action={deletePickup}>
+                          <input type="hidden" name="id" value={pickup.id} />
+                          <button type="submit" className="text-red-600 hover:text-red-800 border border-red-200 rounded px-2.5 py-1 text-xs font-medium bg-white cursor-pointer">
+                            Delete
+                          </button>
+                        </form>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
             </table>
           </div>
         </div>
